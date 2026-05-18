@@ -1,0 +1,302 @@
+```cpp
+/***************************************
+ * Smart Home ESP32 dg Blynk IoT
+ * Board  : ESP32 DEVKIT
+ * Input  : MQ2, DHT22
+ * Output : LED, Buzzer, Motor DC, Blynk App
+ ****************************************/
+
+#define BLYNK_TEMPLATE_ID "TMPL6Y4u1GWcs"
+#define BLYNK_TEMPLATE_NAME "Smart Home"
+#define BLYNK_AUTH_TOKEN "SS9YFHSLw2OTCS06eURBY_9eCky3f-E9"
+
+#include <LiquidCrystal_I2C.h>
+#include <BlynkSimpleEsp32.h>
+#include <DHT.h>
+
+//=====================================
+// WIFI
+//=====================================
+char ssid[] = "Infinix SMART 8 Pro";
+char pass[] = "sijitekanwolu";
+
+//=====================================
+// PIN CONFIG
+//=====================================
+#define DHTPIN 4
+#define DHTTYPE DHT22
+
+#define Lampu_depan     14
+#define Lampu_tidur     27
+#define Lampu_tengah    26
+#define Lampu_belakang  25
+
+#define Kipas_angin     33
+#define Bell            32
+#define MQ2_SENSOR      16
+
+//=====================================
+DHT dht(DHTPIN, DHTTYPE);
+char auth[] = BLYNK_AUTH_TOKEN;
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+//=====================================
+boolean st, fg;
+boolean buzzerManual = false;
+
+int buzzerState = 0;
+int humi, temp, u;
+int MQ2_SENSOR_Value = 0;
+
+//=====================================
+// CEK KONEKSI BLYNK
+//=====================================
+void cek_koneksi() {
+
+  st = Blynk.connected();
+
+  if (st == true) {
+
+    lcd.clear();
+    lcd.print("Koneksi Sukses");
+
+  } else {
+
+    lcd.clear();
+    lcd.print("Koneksi Gagal");
+  }
+}
+
+//=====================================
+// BACA DHT22
+//=====================================
+void read_DHT22() {
+
+  humi = dht.readHumidity();
+  temp = dht.readTemperature();
+
+  if (isnan(humi) || isnan(temp)) {
+
+    lcd.setCursor(3, 0);
+    lcd.print("--");
+
+    lcd.setCursor(10, 0);
+    lcd.print("--");
+
+    return;
+  }
+
+  lcd.setCursor(3, 0);
+  lcd.print(temp);
+
+  lcd.setCursor(10, 0);
+  lcd.print(humi);
+
+  Blynk.virtualWrite(V0, temp);
+  Blynk.virtualWrite(V1, humi);
+}
+
+//=====================================
+// LAMPU DEPAN
+//=====================================
+BLYNK_WRITE(V2) {
+
+  int value1 = param.asInt();
+  digitalWrite(Lampu_depan, value1);
+}
+
+//=====================================
+// LAMPU TENGAH
+//=====================================
+BLYNK_WRITE(V3) {
+
+  int value2 = param.asInt();
+  digitalWrite(Lampu_tengah, value2);
+}
+
+//=====================================
+// LAMPU BELAKANG
+//=====================================
+BLYNK_WRITE(V4) {
+
+  int value3 = param.asInt();
+  digitalWrite(Lampu_belakang, value3);
+}
+
+//=====================================
+// LAMPU TIDUR
+//=====================================
+BLYNK_WRITE(V5) {
+
+  int value4 = param.asInt();
+  analogWrite(Lampu_tidur, value4);
+}
+
+//=====================================
+// FAN
+//=====================================
+BLYNK_WRITE(V6) {
+
+  int value5 = param.asInt();
+  analogWrite(Kipas_angin, value5);
+}
+
+//=====================================
+// BUZZER MANUAL
+//=====================================
+BLYNK_WRITE(V7) {
+
+  buzzerManual = true;
+
+  buzzerState = param.asInt();
+
+  digitalWrite(Bell, buzzerState);
+
+  // indikator LED di Blynk
+  Blynk.virtualWrite(V8, buzzerState);
+}
+
+//=====================================
+// CEK SENSOR GAS MQ2
+//=====================================
+void cek_MQ() {
+
+  MQ2_SENSOR_Value = digitalRead(MQ2_SENSOR);
+
+  //===================================
+  // GAS TERDETEKSI
+  //===================================
+  if ((MQ2_SENSOR_Value == 0) && (fg == 0)) {
+
+    Serial.println("==> Gas terdeteksi");
+
+    Blynk.logEvent("awas", "Gas bocor terdeteksi!");
+
+    fg = 1;
+
+    lcd.setCursor(7, 1);
+    lcd.print("AWAS GAS");
+
+    // buzzer otomatis
+    if (!buzzerManual) {
+
+      digitalWrite(Bell, HIGH);
+    }
+
+    // LED indikator Blynk ON
+    Blynk.virtualWrite(V8, 1);
+
+    delay(5000);
+  }
+
+  //===================================
+  // KONDISI AMAN
+  //===================================
+  else if ((MQ2_SENSOR_Value == 1) && (fg == 1)) {
+
+    fg = 0;
+
+    lcd.setCursor(7, 1);
+    lcd.print("Aman     ");
+
+    // buzzer OFF otomatis
+    if (!buzzerManual) {
+
+      digitalWrite(Bell, LOW);
+    }
+
+    // LED indikator Blynk OFF
+    Blynk.virtualWrite(V8, 0);
+
+    delay(1000);
+  }
+}
+
+//=====================================
+// SETUP
+//=====================================
+void setup() {
+
+  Serial.begin(115200);
+
+  //===================================
+  // PIN MODE
+  //===================================
+  pinMode(MQ2_SENSOR, INPUT);
+
+  pinMode(Lampu_depan, OUTPUT);
+  pinMode(Lampu_tidur, OUTPUT);
+  pinMode(Lampu_tengah, OUTPUT);
+  pinMode(Lampu_belakang, OUTPUT);
+
+  pinMode(Kipas_angin, OUTPUT);
+  pinMode(Bell, OUTPUT);
+
+  digitalWrite(Bell, LOW);
+
+  //===================================
+  // LCD
+  //===================================
+  lcd.begin(16, 2);
+  lcd.init();
+  lcd.backlight();
+
+  lcd.setCursor(0, 0);
+  lcd.print(" = Smart Home = ");
+
+  lcd.setCursor(0, 1);
+  lcd.print("   Blynk IoT");
+
+  delay(2000);
+
+  lcd.clear();
+  lcd.print("Tunggu Koneksi..");
+
+  //===================================
+  // BLYNK
+  //===================================
+  Blynk.begin(auth, ssid, pass);
+
+  // LED indikator awal OFF
+  Blynk.virtualWrite(V8, 0);
+
+  cek_koneksi();
+
+  //===================================
+  // DHT
+  //===================================
+  dht.begin();
+
+  delay(3000);
+
+  lcd.clear();
+
+  lcd.print("T=   C, H=   %");
+
+  lcd.setCursor(0, 1);
+  lcd.print("Status:Aman");
+}
+
+//=====================================
+// LOOP
+//=====================================
+void loop() {
+
+  for (u = 0; u < 500; u++) {
+
+    Blynk.run();
+
+    cek_MQ();
+
+    delay(4);
+  }
+
+  read_DHT22();
+
+  // kembali ke mode otomatis
+  buzzerManual = false;
+
+  delay(5);
+}
+```
